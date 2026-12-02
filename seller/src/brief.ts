@@ -1,4 +1,4 @@
-/** Market brief data: public sources only, no keys. Cached for 5 minutes. */
+/** Market brief data: public sources only, no keys. Price cached 5 minutes, chain data (block, base fee) cached 5 seconds. */
 export interface Brief {
   date: string
   celoUsd: number
@@ -6,6 +6,8 @@ export interface Brief {
   block: number
   blockTime: string
   baseFeeGwei: number
+  blockAgeSeconds: number
+  priceAgeSeconds: number
   changeWindow: string
   summary: string
   sources: string[]
@@ -13,8 +15,11 @@ export interface Brief {
 
 const RPC = 'https://forno.celo.org'
 const CG = 'https://api.coingecko.com/api/v3/simple/price?ids=celo&vs_currencies=usd&include_24hr_change=true'
-const TTL_MS = 5 * 60 * 1000
-let cache: { at: number; value: Brief } | null = null
+const TTL_MS = 5 * 60 * 1000 // price
+const BLOCK_TTL_MS = 5 * 1000 // block number, block time, base fee
+let priceCache: { at: number; value: Awaited<ReturnType<typeof getPrice>> } | null = null
+let blockCache: { at: number; value: any } | null = null
+let briefCache: { at: number; value: Brief } | null = null
 
 async function rpc(method: string, params: unknown[]): Promise<any> {
   const r = await fetch(RPC, {
@@ -77,16 +82,20 @@ async function getBlock(): Promise<any> {
 
 let inflight: Promise<Brief> | null = null
 export async function getBrief(now = Date.now()): Promise<Brief> {
-  if (cache && now - cache.at < TTL_MS) return cache.value
+  if (briefCache && now - briefCache.at < BLOCK_TTL_MS) return briefCache.value
   // One upstream fetch at a time: concurrent requests share it.
   if (!inflight) inflight = build(now).finally(() => { inflight = null })
   return inflight
 }
 
 async function build(now: number): Promise<Brief> {
-  const [blk, price] = await Promise.all([getBlock(), getPrice()])
+  const needPrice = !priceCache || now - priceCache.at >= TTL_MS
+  const [blk, price] = await Promise.all([getBlock(), needPrice ? getPrice(now) : Promise.resolve(priceCache!.value)])
+  if (needPrice) priceCache = { at: now, value: price }
+  blockCache = { at: now, value: blk }
   const baseFeeGwei = Number(BigInt(blk.baseFeePerGas)) / 1e9
   const block = Number(BigInt(blk.number))
+  const blockTimeMs = Number(BigInt(blk.timestamp)) * 1000
   const dir = price.change >= 0 ? 'up' : 'down'
   const r2 = (n: number) => Math.round(n * 100) / 100
   const brief: Brief = {
@@ -95,13 +104,15 @@ async function build(now: number): Promise<Brief> {
     change24hPct: r2(price.change),
     changeWindow: price.window,
     block,
-    blockTime: new Date(Number(BigInt(blk.timestamp)) * 1000).toISOString(),
+    blockTime: new Date(blockTimeMs).toISOString(),
     baseFeeGwei: r2(baseFeeGwei),
+    blockAgeSeconds: Math.max(0, Math.round((now - blockTimeMs) / 1000)),
+    priceAgeSeconds: Math.max(0, Math.round((now - priceCache!.at) / 1000)),
     summary: `CELO is ${dir} ${Math.abs(price.change).toFixed(2)}% (${price.window}) at $${price.usd.toFixed(4)}. Celo block ${block}, base fee ${baseFeeGwei.toFixed(1)} gwei.`,
     sources: ['forno.celo.org (JSON-RPC)', `price: ${price.source}`],
   }
-  cache = { at: now, value: brief }
+  briefCache = { at: now, value: brief }
   return brief
 }
 
-export function _resetBriefCache() { cache = null; inflight = null }
+export function _resetBriefCache() { priceCache = null; blockCache = null; briefCache = null; inflight = null }

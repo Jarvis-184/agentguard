@@ -107,7 +107,7 @@ export function createApp(env: Env, facilitatorOverride?: any) {
             responses: {
               '200': {
                 description: 'The brief',
-                content: { 'application/json': { schema: { type: 'object', properties: { date: { type: 'string' }, celoUsd: { type: 'number' }, change24hPct: { type: 'number' }, changeWindow: { type: 'string' }, block: { type: 'integer' }, blockTime: { type: 'string' }, baseFeeGwei: { type: 'number' }, summary: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } } } } } },
+                content: { 'application/json': { schema: { type: 'object', properties: { date: { type: 'string' }, celoUsd: { type: 'number' }, change24hPct: { type: 'number' }, changeWindow: { type: 'string' }, block: { type: 'integer' }, blockTime: { type: 'string' }, baseFeeGwei: { type: 'number' }, blockAgeSeconds: { type: 'integer' }, priceAgeSeconds: { type: 'integer' }, summary: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } } } } } },
               },
               '402': { description: 'Payment Required' },
             },

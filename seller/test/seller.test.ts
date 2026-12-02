@@ -54,12 +54,12 @@ const pay = wrapFetchWithPayment(((u: any, i: any) => app.request(u, i)) as any,
 calls.length = 0
 r = await pay(base + '/market-brief')
 assert.equal(r.status, 200); const b: any = await r.json()
-for (const k of ['date', 'celoUsd', 'change24hPct', 'block', 'blockTime', 'baseFeeGwei', 'summary', 'sources']) assert.ok(k in b, 'missing ' + k)
+for (const k of ['date', 'celoUsd', 'change24hPct', 'block', 'blockTime', 'baseFeeGwei', 'blockAgeSeconds', 'priceAgeSeconds', 'summary', 'sources']) assert.ok(k in b, 'missing ' + k)
 assert.ok(b.celoUsd > 0 && b.block > 1e6 && b.baseFeeGwei > 0)
 assert.deepEqual(calls, ['verify', 'settle']); ok('paid request returns full brief, verify then settle once')
 const hdr = r.headers.get('payment-response'); assert.ok(hdr); assert.match(JSON.parse(Buffer.from(hdr!, 'base64').toString()).transaction, /^0x[0-9a-f]{64}$/); ok('settlement receipt header present')
 // 5 caching
-_resetBriefCache(); const t1 = await getBrief(1e12); const t2 = await getBrief(1e12 + 1000); assert.equal(t1, t2); ok('brief cached 5 min')
+_resetBriefCache(); const t1 = await getBrief(1e12); const t2 = await getBrief(1e12 + 1000); assert.equal(t1, t2); ok('brief cached 5 s'); const t3 = await getBrief(1e12 + 6000); assert.notEqual(t3.blockAgeSeconds, undefined); ok('chain data refetched after 5 s')
 // 6 upstream failure => 503 and no settle
 _resetBriefCache()
 globalThis.fetch = (async (u: any, i: any) => (/forno|coingecko|kraken|ankr/.test(String(u)) ? new Response('x', { status: 500 }) : realFetch(u, i))) as any
