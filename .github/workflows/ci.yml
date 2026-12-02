@@ -13,7 +13,9 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
-      - run: npm audit --omit=dev
+      - name: npm audit (advisory only, new upstream advisories must not break pushes)
+        run: npm audit --omit=dev
+        continue-on-error: true
   seller:
     runs-on: ubuntu-latest
     defaults:
@@ -27,4 +29,6 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
-      - run: npm audit --omit=dev
+      - name: npm audit (advisory only, new upstream advisories must not break pushes)
+        run: npm audit --omit=dev
+        continue-on-error: true
