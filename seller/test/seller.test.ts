@@ -119,4 +119,24 @@ assert.equal(op['x-payment-info'].price.amount, '0.001'); assert.deepEqual(op['x
 const r402: any = (await (await f('/market-brief')).json()).accepts[0]
 assert.equal(Number(r402.amount) / 1e6, Number(op['x-payment-info'].price.amount)); assert.ok(oa.info['x-guidance'].includes(r402.payTo)); ok('openapi.json matches the runtime 402 (price, payTo)')
 r = await f('/favicon.ico'); assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/svg+xml'); ok('favicon served')
+// 12 priceAgeSeconds is the age of the last Kraken trade, not of our fetch
+{
+  const nowMs = Date.now(), candleOpen = Math.floor(nowMs / 1000) - 2700, tradeT = nowMs / 1000 - 2600
+  globalThis.fetch = (async (u: any, i: any) => {
+    if (/kraken.*Trades/.test(String(u))) return new Response(JSON.stringify({ result: { CELOUSD: [['0.05539', '10', tradeT, 's', 'l', '', 1]] } }), { status: 200 })
+    if (/kraken/.test(String(u))) return new Response(JSON.stringify({ result: { CELOUSD: [[candleOpen - 24 * 3600, '0.06', '0.06', '0.06', '0.06', '0.06', '1', 1], [candleOpen, '0.05539', '0.05539', '0.05539', '0.05539', '0.05539', '1', 1]] } }), { status: 200 })
+    return fixtureFetch(u, i)
+  }) as any
+  _resetBriefCache(); const qb: any = await getBrief(nowMs)
+  assert.ok(Math.abs(qb.priceAgeSeconds - 2600) <= 1, 'priceAgeSeconds ' + qb.priceAgeSeconds)
+  // Trades call fails: falls back to the candle open time (an upper bound)
+  globalThis.fetch = (async (u: any, i: any) => {
+    if (/kraken.*Trades/.test(String(u))) return new Response('x', { status: 500 })
+    if (/kraken/.test(String(u))) return new Response(JSON.stringify({ result: { CELOUSD: [[candleOpen - 24 * 3600, '0.06', '0.06', '0.06', '0.06', '0.06', '1', 1], [candleOpen, '0.05539', '0.05539', '0.05539', '0.05539', '0.05539', '1', 1]] } }), { status: 200 })
+    return fixtureFetch(u, i)
+  }) as any
+  _resetBriefCache(); const qc: any = await getBrief(nowMs); globalThis.fetch = realFetch
+  assert.ok(Math.abs(qc.priceAgeSeconds - 2700) <= 1, 'fallback ' + qc.priceAgeSeconds)
+  ok('priceAgeSeconds is the last Kraken trade age (candle open time if Trades fails)')
+}
 console.log(`ALL ${n} PASSED`)

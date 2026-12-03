@@ -14,7 +14,7 @@ export interface Brief {
 }
 
 const RPC = 'https://forno.celo.org'
-const CG = 'https://api.coingecko.com/api/v3/simple/price?ids=celo&vs_currencies=usd&include_24hr_change=true'
+const CG = 'https://api.coingecko.com/api/v3/simple/price?ids=celo&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true'
 const TTL_MS = 5 * 60 * 1000 // price
 const BLOCK_TTL_MS = 5 * 1000 // block number, block time, base fee
 let priceCache: { at: number; value: Awaited<ReturnType<typeof getPrice>> } | null = null
@@ -41,7 +41,7 @@ async function getJson(url: string): Promise<any> {
 }
 
 /** CELO/USD and a true 24h change. Kraken hourly candles first; CoinGecko is the fallback (it blocks some host IPs). */
-async function getPrice(now = Date.now()): Promise<{ usd: number; change: number; window: string; source: string }> {
+async function getPrice(now = Date.now()): Promise<{ usd: number; change: number; window: string; source: string; observedAt: number }> {
   const errs: string[] = []
   // Kraken hourly candles: last close vs the close 24h earlier (true 24h change).
   try {
@@ -52,14 +52,24 @@ async function getPrice(now = Date.now()): Promise<{ usd: number; change: number
     const ref = [...rows].reverse().find((r) => r[0] <= cutoff)
     const usd = Number(last?.[4]), prev = Number(ref?.[4])
     const fresh = last && ref && Math.floor(now / 1000) - last[0] < 3 * 3600 && cutoff - ref[0] < 3 * 3600
-    if (fresh && Number.isFinite(usd) && usd > 0 && Number.isFinite(prev) && prev > 0) return { usd, change: ((usd - prev) / prev) * 100, window: '24h', source: 'kraken' }
+    if (fresh && Number.isFinite(usd) && usd > 0 && Number.isFinite(prev) && prev > 0) {
+      // Time of the last real trade, not of our fetch. If the Trades call fails, fall back to the candle open time (an upper bound on the age).
+      let observedAt = Number(last[0]) * 1000
+      try {
+        const t = await getJson('https://api.kraken.com/0/public/Trades?pair=CELOUSD&count=1')
+        const tt = Number(t?.result?.CELOUSD?.[0]?.[2])
+        if (Number.isFinite(tt) && tt > 0 && tt * 1000 >= observedAt) observedAt = Math.round(tt * 1000)
+      } catch { /* keep candle open time */ }
+      return { usd, change: ((usd - prev) / prev) * 100, window: '24h', source: 'kraken', observedAt }
+    }
     errs.push('kraken empty or stale')
   } catch (e: any) { errs.push(String(e?.message ?? e)) }
   try {
     const j = await getJson(CG)
     const usd = Number(j?.celo?.usd)
     if (Number.isFinite(usd)) {
-      return { usd, change: Number(j.celo.usd_24h_change ?? 0), window: '24h', source: 'coingecko' }
+      const lu = Number(j.celo.last_updated_at)
+      return { usd, change: Number(j.celo.usd_24h_change ?? 0), window: '24h', source: 'coingecko', observedAt: Number.isFinite(lu) && lu > 0 ? lu * 1000 : now }
     }
     errs.push('coingecko empty')
   } catch (e: any) { errs.push(String(e?.message ?? e)) }
@@ -107,7 +117,7 @@ async function build(now: number): Promise<Brief> {
     blockTime: new Date(blockTimeMs).toISOString(),
     baseFeeGwei: r2(baseFeeGwei),
     blockAgeSeconds: Math.max(0, Math.round((now - blockTimeMs) / 1000)),
-    priceAgeSeconds: Math.max(0, Math.round((now - priceCache!.at) / 1000)),
+    priceAgeSeconds: Math.max(0, Math.round((now - price.observedAt) / 1000)),
     summary: `CELO is ${dir} ${Math.abs(price.change).toFixed(2)}% (${price.window}) at $${price.usd.toFixed(4)}. Celo block ${block}, base fee ${baseFeeGwei.toFixed(1)} gwei.`,
     sources: ['forno.celo.org (JSON-RPC)', `price: ${price.source}`],
   }
