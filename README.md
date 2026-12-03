@@ -105,7 +105,7 @@ payment header; see `seller/README.md`. `/health`, `/preview` and `/openapi.json
 
 Live demo of the dashboard: https://jarvis-184.github.io/agentguard/ . CI (typecheck, tests, `npm audit`) runs on every push.
 
-Run the tests: `npm test` (guard, 8 checks) and `cd seller && npm test` (22 checks, offline).
+Run the tests: `npm test` (guard, 8 checks) and `cd seller && npm test` (23 checks, offline).
 
 ## Safety model
 
