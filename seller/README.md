@@ -2,7 +2,7 @@
 
 A small paid API. `GET /market-brief` returns a Celo market brief (CELO price, 24h change, latest block, base fee) for $0.001 in USDC, paid per request over x402. No account and no API key for buyers.
 
-- Live: https://agentguard-brief.onrender.com (free Render instance: the first request after idle can take about a minute)
+- Live: https://agentguard-brief.onrender.com (free Render instance: the first request after idle can take 50 to 60 seconds, so use a timeout of at least 90 seconds and call `/health` first; `/market-brief` answers 402 until paid)
 - Free routes: `/` (page), `/health`, `/preview`, `/openapi.json`
 - Paid route: `/market-brief` (HTTP 402 until paid; buyer signs an EIP-3009 USDC authorization, no gas)
 - If the data sources are down the route returns 503 and settlement is not attempted, so the buyer is not charged.

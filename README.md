@@ -103,6 +103,15 @@ terms: network `eip155:42220` (Celo mainnet), 1000 units (0.001 USDC), and the P
 address above. A buyer signs an EIP-3009 USDC authorization and retries with the x402
 payment header; see `seller/README.md`. `/health`, `/preview` and `/openapi.json` are free.
 
+### Reaching the seller from an agent or crawler
+
+The seller runs on a free Render instance that spins down when idle. The first request after a quiet period can take 50 to 60 seconds, and a client with a short timeout sees no response. To reach it reliably:
+
+1. Call `GET https://agentguard-brief.onrender.com/health` first with a timeout of at least 90 seconds. It answers `200 {"ok":true,"network":"Celo mainnet"}` once the instance is awake.
+2. Retry once after 30 seconds if the first call times out.
+3. Then call `GET /market-brief`. The expected answer without a payment is `402 Payment Required` with a base64 `payment-required` header (network `eip155:42220`, amount 1000 = 0.001 USDC). That 402 means the seller is up and working.
+4. `GET /openapi.json` and `GET /preview` are free and need no wallet.
+
 Live demo of the dashboard: https://jarvis-184.github.io/agentguard/ . CI (typecheck, tests, `npm audit`) runs on every push.
 
 Run the tests: `npm test` (guard, 8 checks) and `cd seller && npm test` (24 checks, offline).
