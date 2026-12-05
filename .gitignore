@@ -10,3 +10,4 @@ _helper_key
 .agent_session_key
 src/_*.ts
 .agent_admin_key
+.demo/

@@ -11,7 +11,7 @@ both, on Celo.
 - **Provable limits.** The agent acts from a non-custodial [Altana](https://altana.network)
   smart wallet under a session key its owner grants: an allowlist of contracts it may call,
   a per-day spend cap, and an expiry. The policy lives in Altana's onchain Keystore, so any
-  app, explorer, or contract can verify it. Altana documents one-transaction revocation by the owner (SDK `client.revokeSession`); this repo has no revoke script.
+  app, explorer, or contract can verify it. Revocation by the owner (`client.revokeSession`) is demonstrated on Celo Sepolia in [docs/REVOCATION_DEMO.md](docs/REVOCATION_DEMO.md) with transaction links.
 - **A real job, really paid.** The agent buys data per request over [x402](https://x402.celo.org)
   (HTTP 402) and turns it into a daily market brief for its owner.
   Every payment is signed by the session key, inside its cap, with no human in the loop.
@@ -122,13 +122,13 @@ Run the tests: `npm test` (guard, 8 checks) and `cd seller && npm test` (25 chec
 
 - The **admin key** never leaves the owner's environment and never touches the agent process.
 - The agent only ever sees the **session key**, scoped to: these contracts, this much per day, until this time.
-- By Altana's design the Keystore rejects oversized or out-of-policy calls onchain. This repo does not demonstrate that rejection live: `src/guard.ts` mirrors the policy off-chain, and the deny path is covered by unit tests.
-- Revocation: the owner can revoke through the Altana SDK (`client.revokeSession`). Not scripted or demonstrated in this repo.
+- By Altana's design the Keystore rejects oversized or out-of-policy calls onchain. The testnet demo in `docs/REVOCATION_DEMO.md` shows the session key rejected outside its allowlist and after revocation (as reported by the Altana SDK and relay). `src/guard.ts` also mirrors the policy off-chain, and the deny path is covered by unit tests.
+- Revocation: the owner can revoke through the Altana SDK (`client.revokeSession`). Demonstrated on Celo Sepolia with a throwaway wallet: [docs/REVOCATION_DEMO.md](docs/REVOCATION_DEMO.md) and `scripts/revocation-demo.ts`. The mainnet wallet's session was not revoked.
 
 ## Track requirements map
 
 - Non-custodial Altana wallet under a session key with spend cap, allowlist, expiry: `src/provision.ts`
-- Onchain session policy (allowlist, daily cap, expiry): granted with the Altana SDK in `src/provision.ts`. Onchain enforcement and revocation are Altana features that this repo does not demonstrate live.
+- Onchain session policy (allowlist, daily cap, expiry): granted with the Altana SDK in `src/provision.ts`. Enforcement and revocation are Altana features, demonstrated on Celo Sepolia in `docs/REVOCATION_DEMO.md` (not on the mainnet wallet).
 - Tagged onchain activity: attribution suffix on settlement txs (`src/tags.ts`)
 - ERC-8004 identity: agent #1047 registered from the wallet on Celo Sepolia
 - Named user with a real job done: no independent user yet (see Status). The agent's job is a paid market brief per request.
