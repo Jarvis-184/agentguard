@@ -107,6 +107,8 @@ payment header; see `seller/README.md`. `/health`, `/preview` and `/openapi.json
 
 The seller runs on a free Render instance that spins down when idle. The first request after a quiet period can take 50 to 60 seconds, and a client with a short timeout sees no response. To reach it reliably:
 
+A GitHub Actions job (`.github/workflows/keepalive.yml`) pings `/health` every 10 minutes, so the instance is normally awake. If it has slept anyway:
+
 1. Call `GET https://agentguard-brief.onrender.com/health` first with a timeout of at least 90 seconds. It answers `200 {"ok":true,"network":"Celo mainnet"}` once the instance is awake.
 2. Retry once after 30 seconds if the first call times out.
 3. Then call `GET /market-brief`. The expected answer without a payment is `402 Payment Required` with a base64 `payment-required` header (network `eip155:42220`, amount 1000 = 0.001 USDC). That 402 means the seller is up and working.
