@@ -114,7 +114,7 @@ The seller runs on a free Render instance that spins down when idle. The first r
 
 Live demo of the dashboard: https://jarvis-184.github.io/agentguard/ . CI (typecheck, tests, `npm audit`) runs on every push.
 
-Run the tests: `npm test` (guard, 8 checks) and `cd seller && npm test` (24 checks, offline).
+Run the tests: `npm test` (guard, 8 checks) and `cd seller && npm test` (25 checks, offline).
 
 ## Safety model
 

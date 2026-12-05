@@ -139,4 +139,28 @@ r = await f('/favicon.ico'); assert.equal(r.status, 200); assert.equal(r.headers
   assert.ok(Math.abs(qc.priceAgeSeconds - 2700) <= 1, 'fallback ' + qc.priceAgeSeconds)
   ok('priceAgeSeconds is the last Kraken trade age (candle open time if Trades fails)')
 }
+// 13 quiet hours: Kraken fills empty hours with count 0 candles at the last close
+{
+  const nowMs = Date.now(), nowS = Math.floor(nowMs / 1000), hr = (k: number) => nowS - nowS % 3600 - k * 3600
+  const cand = (t: number, px: string, cnt: number) => [t, px, px, px, px, px, cnt ? '1' : '0', cnt]
+  const mk = (realAgeH: number) => Array.from({ length: 30 }, (_, k) => 29 - k).map((k) => cand(hr(k), '0.0550', k >= realAgeH ? 1 : 0))
+  const run = async (rows: any[], tradeT: number | null) => {
+    globalThis.fetch = (async (u: any, i: any) => {
+      if (/kraken.*Trades/.test(String(u))) return tradeT === null ? new Response('x', { status: 500 }) : new Response(JSON.stringify({ result: { CELOUSD: [['0.0550', '10', tradeT, 's', 'l', '', 1]] } }), { status: 200 })
+      if (/kraken/.test(String(u))) return new Response(JSON.stringify({ result: { CELOUSD: rows } }), { status: 200 })
+      return fixtureFetch(u, i)
+    }) as any
+    _resetBriefCache(); const out: any = await getBrief(nowMs); globalThis.fetch = realFetch; return out
+  }
+  // last trade 50 min ago, newest candle is an empty filler opened after that trade: age must still be the trade age
+  const a: any = await run(mk(1), nowS - 3000)
+  assert.ok(Math.abs(a.priceAgeSeconds - 3000) <= 2, 'quiet hour ' + a.priceAgeSeconds); assert.equal(a.sources[1], 'price: kraken')
+  // Trades fails: bound is the open of the last candle that had trades (never understates)
+  const b: any = await run(mk(2), null)
+  assert.ok(b.priceAgeSeconds >= nowS - hr(2) - 2, 'bound ' + b.priceAgeSeconds)
+  // last trade two days old behind filler candles: the 3 hour window now trips and CoinGecko is used
+  const c: any = await run(mk(29), nowS - 2 * 86400)
+  assert.equal(c.sources[1], 'price: coingecko')
+  ok('quiet-hour filler candles do not hide the real trade age, and a 2 day old price is rejected')
+}
 console.log(`ALL ${n} PASSED`)

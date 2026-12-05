@@ -51,16 +51,21 @@ async function getPrice(now = Date.now()): Promise<{ usd: number; change: number
     const cutoff = Math.floor(now / 1000) - 24 * 3600
     const ref = [...rows].reverse().find((r) => r[0] <= cutoff)
     const usd = Number(last?.[4]), prev = Number(ref?.[4])
-    const fresh = last && ref && Math.floor(now / 1000) - last[0] < 3 * 3600 && cutoff - ref[0] < 3 * 3600
-    if (fresh && Number.isFinite(usd) && usd > 0 && Number.isFinite(prev) && prev > 0) {
-      // Time of the last real trade, not of our fetch. If the Trades call fails, fall back to the candle open time (an upper bound on the age).
-      let observedAt = Number(last[0]) * 1000
+    const refOk = last && ref && cutoff - ref[0] < 3 * 3600
+    if (refOk && Number.isFinite(usd) && usd > 0 && Number.isFinite(prev) && prev > 0) {
+      // Kraken fills quiet hours with count 0 candles at the last close, so the last candle's open time says nothing about the last trade.
+      // Bound: open time of the last candle that had trades (can only overstate the age). Then prefer the real last trade time.
+      const real = [...rows].reverse().find((r) => r[7] === undefined || Number(r[7]) > 0)
+      let observedAt = real ? Number(real[0]) * 1000 : 0
       try {
         const t = await getJson('https://api.kraken.com/0/public/Trades?pair=CELOUSD&count=1')
         const tt = Number(t?.result?.CELOUSD?.[0]?.[2])
-        if (Number.isFinite(tt) && tt > 0 && tt * 1000 >= observedAt) observedAt = Math.round(tt * 1000)
-      } catch { /* keep candle open time */ }
-      return { usd, change: ((usd - prev) / prev) * 100, window: '24h', source: 'kraken', observedAt }
+        if (Number.isFinite(tt) && tt > 0 && tt * 1000 <= now + 60_000) observedAt = Math.round(tt * 1000)
+      } catch { /* keep the last real candle open time */ }
+      // Freshness is judged on the last trade, not on the (possibly empty) last candle.
+      if (observedAt > 0 && now - observedAt < 3 * 3600 * 1000) {
+        return { usd, change: ((usd - prev) / prev) * 100, window: '24h', source: 'kraken', observedAt }
+      }
     }
     errs.push('kraken empty or stale')
   } catch (e: any) { errs.push(String(e?.message ?? e)) }
